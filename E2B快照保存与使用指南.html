@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E2B 快照保存与使用指南</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg: #0a0e17;
+    --bg-card: #111827;
+    --bg-code: #0d1117;
+    --fg: #e2e8f0;
+    --fg-muted: #8b9ec2;
+    --accent: #00e89d;
+    --accent-dim: rgba(0, 232, 157, 0.12);
+    --accent-glow: rgba(0, 232, 157, 0.3);
+    --orange: #ff8a4c;
+    --orange-dim: rgba(255, 138, 76, 0.12);
+    --border: #1e293b;
+    --border-accent: rgba(0, 232, 157, 0.25);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    overflow-x: hidden;
+    line-height: 1.7;
+  }
+
+  /* 背景网格 + 光晕 */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(0,232,157,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,232,157,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .bg-glow-1 {
+    position: fixed; top: -200px; left: -100px; width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,232,157,0.08) 0%, transparent 70%);
+    z-index: 0; pointer-events: none;
+    animation: floatGlow 12s ease-in-out infinite;
+  }
+  .bg-glow-2 {
+    position: fixed; bottom: -150px; right: -100px; width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(255,138,76,0.06) 0%, transparent 70%);
+    z-index: 0; pointer-events: none;
+    animation: floatGlow 15s ease-in-out infinite reverse;
+  }
+  @keyframes floatGlow {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(40px, 30px) scale(1.1); }
+  }
+
+  /* 粒子 */
+  .particle {
+    position: fixed; border-radius: 50%; pointer-events: none; z-index: 0;
+    background: var(--accent);
+    animation: particleFade linear infinite;
+  }
+  @keyframes particleFade {
+    0% { opacity: 0; transform: translateY(0) scale(0.5); }
+    20% { opacity: 0.6; }
+    100% { opacity: 0; transform: translateY(-120vh) scale(0); }
+  }
+
+  /* 代码块 */
+  code, .code-block {
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .code-block {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+    transition: border-color 0.3s;
+  }
+  .code-block:hover { border-color: var(--border-accent); }
+  .code-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px;
+    background: rgba(30,41,59,0.6);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-dots { display: flex; gap: 6px; }
+  .code-dots span { width: 10px; height: 10px; border-radius: 50%; }
+  .code-dots span:nth-child(1) { background: #ff5f57; }
+  .code-dots span:nth-child(2) { background: #febc2e; }
+  .code-dots span:nth-child(3) { background: #28c840; }
+  .code-body {
+    padding: 20px;
+    overflow-x: auto;
+    font-size: 13.5px;
+    line-height: 1.8;
+  }
+  .code-body .kw { color: #ff7b72; }
+  .code-body .fn { color: #d2a8ff; }
+  .code-body .str { color: #a5d6ff; }
+  .code-body .cm { color: #8b949e; font-style: italic; }
+  .code-body .var { color: #ffa657; }
+  .code-body .op { color: #79c0ff; }
+  .code-body .num { color: #79c0ff; }
+  .code-body .cls { color: #7ee787; }
+
+  .copy-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
+    border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer;
+    font-family: 'Noto Sans SC', sans-serif;
+    transition: all 0.2s;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .copy-btn.copied { border-color: var(--accent); color: var(--accent); }
+
+  /* 步骤卡片 */
+  .step-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  .step-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .step-card:hover::before { opacity: 1; }
+  .step-card:hover {
+    border-color: var(--border-accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,232,157,0.06);
+  }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 10px;
+    background: var(--accent-dim); color: var(--accent);
+    font-weight: 800; font-size: 16px; flex-shrink: 0;
+  }
+
+  /* 流程图 */
+  .flow-node {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 22px;
+    text-align: center;
+    transition: all 0.3s;
+    position: relative;
+  }
+  .flow-node:hover {
+    border-color: var(--border-accent);
+    box-shadow: 0 0 20px var(--accent-dim);
+  }
+  .flow-node.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 25px var(--accent-glow);
+  }
+  .flow-arrow {
+    color: var(--accent); font-size: 20px;
+    animation: arrowPulse 2s ease-in-out infinite;
+  }
+  @keyframes arrowPulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+
+  /* 标签切换 */
+  .tab-btn {
+    padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: all 0.25s;
+    background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
+    font-family: 'Noto Sans SC', sans-serif;
+  }
+  .tab-btn.active {
+    background: var(--accent-dim); border-color: var(--accent); color: var(--accent);
+  }
+  .tab-btn:hover:not(.active) { border-color: var(--fg-muted); color: var(--fg); }
+
+  .tab-panel { display: none; animation: fadeSlideIn 0.4s ease; }
+  .tab-panel.active { display: block; }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* 提示框 */
+  .tip-box {
+    border-left: 3px solid var(--orange);
+    background: var(--orange-dim);
+    border-radius: 0 10px 10px 0;
+    padding: 16px 20px;
+  }
+  .tip-box.green {
+    border-left-color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  /* Toast */
+  .toast-container {
+    position: fixed; top: 20px; right: 20px; z-index: 9999;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    background: var(--bg-card); border: 1px solid var(--accent);
+    color: var(--accent); padding: 12px 20px; border-radius: 10px;
+    font-size: 14px; display: flex; align-items: center; gap: 8px;
+    animation: toastIn 0.3s ease, toastOut 0.3s ease 2.2s forwards;
+    box-shadow: 0 4px 20px rgba(0,232,157,0.15);
+  }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes toastOut { to { opacity: 0; transform: translateX(40px); } }
+
+  /* 滚动渐入 */
+  .reveal {
+    opacity: 0; transform: translateY(30px);
+    transition: all 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+
+  /* 内联代码 */
+  inline-code, code:not(.code-body code) {
+    background: rgba(0,232,157,0.1); color: var(--accent);
+    padding: 2px 8px; border-radius: 5px; font-size: 0.9em;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* 滚动条 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--fg-muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- 背景层 -->
+<div class="bg-grid"></div>
+<div class="bg-glow-1"></div>
+<div class="bg-glow-2"></div>
+<div id="particles"></div>
+
+<!-- Toast 容器 -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- 主内容 -->
+<main class="relative z-10 max-w-5xl mx-auto px-5 py-16">
+
+  <!-- 标题区 -->
+  <header class="text-center mb-20 reveal">
+    <div class="inline-flex items-center gap-2 mb-5 px-4 py-2 rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--fg-muted)]">
+      <i class="fa-solid fa-cube" style="color:var(--accent)"></i>
+      E2B Sandbox Snapshots
+    </div>
+    <h1 class="text-5xl md:text-6xl font-extrabold mb-5 leading-tight">
+      <span style="color:var(--fg)">快照</span><span style="color:var(--accent)">保存与恢复</span>
+    </h1>
+    <p class="text-lg text-[var(--fg-muted)] max-w-2xl mx-auto leading-relaxed">
+      通过 E2B Sandbox 快照功能，你可以随时保存沙箱的完整文件系统状态，<br>
+      并在后续随时从快照恢复，避免重复初始化环境。
+    </p>
+  </header>
+
+  <!-- 流程图 -->
+  <section class="mb-20 reveal">
+    <h2 class="text-2xl font-bold mb-8 text-center">快照工作流</h2>
+    <div class="flex flex-wrap items-center justify-center gap-4" id="flowDiagram">
+      <div class="flow-node" data-step="1">
+        <i class="fa-solid fa-plus-circle mb-2" style="color:var(--accent);font-size:20px;display:block"></i>
+        <div class="font-semibold text-sm">创建沙箱</div>
+        <div class="text-xs text-[var(--fg-muted)] mt-1">Sandbox()</div>
+      </div>
+      <div class="flow-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="flow-node" data-step="2">
+        <i class="fa-solid fa-wrench mb-2" style="color:var(--orange);font-size:20px;display:block"></i>
+        <div class="font-semibold text-sm">安装依赖 / 写文件</div>
+        <div class="text-xs text-[var(--fg-muted)] mt-1">pip install, files.write</div>
+      </div>
+      <div class="flow-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="flow-node" data-step="3">
+        <i class="fa-solid fa-camera mb-2" style="color:var(--accent);font-size:20px;display:block"></i>
+        <div class="font-semibold text-sm">保存快照</div>
+        <div class="text-xs text-[var(--fg-muted)] mt-1">snapshot.create()</div>
+      </div>
+      <div class="flow-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="flow-node" data-step="4">
+        <i class="fa-solid fa-rotate mb-2" style="color:#79c0ff;font-size:20px;display:block"></i>
+        <div class="font-semibold text-sm">从快照恢复</div>
+        <div class="text-xs text-[var(--fg-muted)] mt-1">Sandbox(snapshot=...)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 核心步骤 -->
+  <section class="mb-20 reveal">
+    <h2 class="text-2xl font-bold mb-8">核心步骤详解</h2>
+    <div class="flex flex-col gap-6">
+
+      <!-- 步骤 1 -->
+      <div class="step-card">
+        <div class="flex items-start gap-4">
+          <div class="step-num">1</div>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold mb-2">创建沙箱并初始化环境</h3>
+            <p class="text-[var(--fg-muted)] text-sm mb-4">创建一个新的 E2B 沙箱，安装所需依赖、写入配置文件。这些操作会在沙箱的文件系统中留下持久化痕迹。</p>
+            <div class="code-block">
+              <div class="code-header">
+                <div class="code-dots"><span></span><span></span><span></span></div>
+                <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+              </div>
+              <pre class="code-body"><span class="kw">from</span> e2b_code_interpreter <span class="kw">import</span> Sandbox
+
+<span class="cm"># 创建一个新的沙箱</span>
+sbx = Sandbox()
+
+<span class="cm"># 在沙箱中安装依赖</span>
+sbx.process.start(<span class="str">'pip install numpy pandas scikit-learn'</span>)
+
+<span class="cm"># 写入项目文件</span>
+sbx.files.write(<span class="str">'/home/user/config.json'</span>, <span class="str">'{"model": "gpt-4", "temp": 0.7}'</span>)
+sbx.files.write(<span class="str">'/home/user/preprocess.py'</span>, <span class="str">'''
+import numpy as np
+import pandas as pd
+
+def load_data(path):
+    return pd.read_csv(path)
+'''</span>)</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步骤 2 -->
+      <div class="step-card">
+        <div class="flex items-start gap-4">
+          <div class="step-num">2</div>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold mb-2">保存快照</h3>
+            <p class="text-[var(--fg-muted)] text-sm mb-4">当环境配置完毕后，调用 <code>snapshot.create()</code> 将当前文件系统状态保存为一个快照。快照会在 E2B 云端持久化存储。</p>
+            <div class="code-block">
+              <div class="code-header">
+                <div class="code-dots"><span></span><span></span><span></span></div>
+                <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+              </div>
+              <pre class="code-body"><span class="cm"># 保存当前沙箱状态为快照</span>
+snapshot = sbx.snapshot.create(<span class="var">name</span>=<span class="str">"ml-env-ready"</span>)
+
+<span class="cm"># 打印快照 ID，后续恢复时需要</span>
+<span class="fn">print</span>(<span class="str">f"快照已保存: {snapshot.snapshot_id}"</span>)
+<span class="cm"># 输出类似: 快照已保存: sbox_snapshot_abc123xyz</span>
+
+<span class="cm"># 也可以列出所有快照</span>
+snapshots = sbx.snapshot.list()
+<span class="kw">for</span> s <span class="kw">in</span> snapshots:
+    <span class="fn">print</span>(<span class="str">f"  - {s.name} ({s.snapshot_id})"</span>)</pre>
+            </div>
+            <div class="tip-box mt-4">
+              <div class="flex items-center gap-2 text-sm font-semibold mb-1" style="color:var(--orange)">
+                <i class="fa-solid fa-triangle-exclamation"></i> 注意
+              </div>
+              <p class="text-sm text-[var(--fg-muted)]">快照保存的是文件系统状态，不包括运行中的进程内存。恢复后需要重新启动服务进程。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步骤 3 -->
+      <div class="step-card">
+        <div class="flex items-start gap-4">
+          <div class="step-num">3</div>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold mb-2">从快照恢复沙箱</h3>
+            <p class="text-[var(--fg-muted)] text-sm mb-4">使用保存的快照 ID 或名称创建新沙箱，文件系统将立即恢复到快照时的状态，无需重新安装依赖。</p>
+            <div class="code-block">
+              <div class="code-header">
+                <div class="code-dots"><span></span><span></span><span></span></div>
+                <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+              </div>
+              <pre class="code-body"><span class="cm"># 方式一：通过快照名称恢复</span>
+sbx = Sandbox(<span class="var">snapshot_name</span>=<span class="str">"ml-env-ready"</span>)
+
+<span class="cm"># 方式二：通过快照 ID 恢复</span>
+sbx = Sandbox(<span class="var">snapshot_id</span>=<span class="str">"sbox_snapshot_abc123xyz"</span>)
+
+<span class="cm"># 验证文件已恢复</span>
+config = sbx.files.read(<span class="str">'/home/user/config.json'</span>)
+<span class="fn">print</span>(config)  <span class="cm"># {"model": "gpt-4", "temp": 0.7}</span>
+
+<span class="cm"># 直接执行代码，无需重装依赖</span>
+exec_result = sbx.run_code(<span class="str">'''
+import numpy as np
+print(np.__version__)
+'''</span>)
+<span class="fn">print</span>(exec_result.text)</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步骤 4 -->
+      <div class="step-card">
+        <div class="flex items-start gap-4">
+          <div class="step-num">4</div>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold mb-2">管理快照（列表 / 删除）</h3>
+            <p class="text-[var(--fg-muted)] text-sm mb-4">你随时可以查看已保存的所有快照，或删除不再需要的快照以释放配额。</p>
+            <div class="code-block">
+              <div class="code-header">
+                <div class="code-dots"><span></span><span></span><span></span></div>
+                <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+              </div>
+              <pre class="code-body"><span class="cm"># 列出当前团队所有快照</span>
+snapshots = sbx.snapshot.list()
+<span class="kw">for</span> s <span class="kw">in</span> snapshots:
+    <span class="fn">print</span>(<span class="str">f"名称: {s.name} | ID: {s.snapshot_id} | 创建时间: {s.created_at}"</span>)
+
+<span class="cm"># 删除指定快照</span>
+sbx.snapshot.delete(<span class="str">"ml-env-old"</span>)
+<span class="fn">print</span>(<span class="str">"快照已删除"</span>)</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 完整示例：标签切换 -->
+  <section class="mb-20 reveal">
+    <h2 class="text-2xl font-bold mb-3">完整端到端示例</h2>
+    <p class="text-[var(--fg-muted)] mb-6">从创建、保存到恢复的完整流程，支持 Python SDK 和 REST API 两种方式。</p>
+
+    <div class="flex gap-3 mb-6 flex-wrap">
+      <button class="tab-btn active" data-tab="python" onclick="switchTab('python')">
+        <i class="fa-brands fa-python mr-1"></i> Python SDK
+      </button>
+      <button class="tab-btn" data-tab="rest" onclick="switchTab('rest')">
+        <i class="fa-solid fa-globe mr-1"></i> REST API
+      </button>
+      <button class="tab-btn" data-tab="typescript" onclick="switchTab('typescript')">
+        <i class="fa-brands fa-js mr-1"></i> TypeScript SDK
+      </button>
+    </div>
+
+    <!-- Python -->
+    <div class="tab-panel active" id="tab-python">
+      <div class="code-block">
+        <div class="code-header">
+          <div class="flex items-center gap-3">
+            <div class="code-dots"><span></span><span></span><span></span></div>
+            <span class="text-xs text-[var(--fg-muted)]">snapshot_demo.py</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+        </div>
+        <pre class="code-body"><span class="kw">import</span> os
+<span class="kw">from</span> e2b_code_interpreter <span class="kw">import</span> Sandbox
+
+<span class="cm"># ============================================</span>
+<span class="cm"># 第一阶段：创建环境并保存快照</span>
+<span class="cm"># ============================================</span>
+
+<span class="fn">print</span>(<span class="str">"=== 创建沙箱并初始化环境 ==="</span>)
+sbx = Sandbox()
+
+<span class="cm"># 安装 Python 依赖</span>
+sbx.process.start_and_wait(<span class="str">'pip install numpy pandas matplotlib'</span>)
+
+<span class="cm"># 写入数据文件</span>
+sbx.files.write(<span class="str">'/home/user/data/sample.csv'</span>, <span class="str">'''name,score
+Alice,92
+Bob,85
+Carol,78
+David,95
+'''</span>)
+
+<span class="cm"># 写入分析脚本</span>
+sbx.files.write(<span class="str">'/home/user/analyze.py'</span>, <span class="str">'''
+import pandas as pd
+df = pd.read_csv("/home/user/data/sample.csv")
+print(df.describe())
+'''</span>)
+
+<span class="cm"># 保存快照</span>
+snapshot = sbx.snapshot.create(<span class="var">name</span>=<span class="str">"data-analysis-env"</span>)
+<span class="fn">print</span>(<span class="str">f"快照已保存: {snapshot.snapshot_id}"</span>)
+
+<span class="cm"># 关闭原沙箱</span>
+sbx.close()
+
+<span class="cm"># ============================================</span>
+<span class="cm"># 第二阶段：从快照恢复，直接使用</span>
+<span class="cm"># ============================================</span>
+
+<span class="fn">print</span>(<span class="str">"\n=== 从快照恢复沙箱 ==="</span>)
+sbx_restored = Sandbox(<span class="var">snapshot_name</span>=<span class="str">"data-analysis-env"</span>)
+
+<span class="cm"># 验证数据文件完好</span>
+csv_content = sbx_restored.files.read(<span class="str">'/home/user/data/sample.csv'</span>)
+<span class="fn">print</span>(<span class="str">f"CSV 文件内容:\n{csv_content}"</span>)
+
+<span class="cm"># 直接运行分析脚本，无需重装依赖</span>
+result = sbx_restored.run_code(<span class="str">'''
+import pandas as pd
+df = pd.read_csv("/home/user/data/sample.csv")
+print(df.to_string())
+'''</span>)
+<span class="fn">print</span>(result.text)
+
+<span class="cm"># 清理</span>
+sbx_restored.close()
+<span class="fn">print</span>(<span class="str">"\n完成！"</span>)</pre>
+      </div>
+    </div>
+
+    <!-- REST API -->
+    <div class="tab-panel" id="tab-rest">
+      <div class="code-block">
+        <div class="code-header">
+          <div class="flex items-center gap-3">
+            <div class="code-dots"><span></span><span></span><span></span></div>
+            <span class="text-xs text-[var(--fg-muted)]">snapshot_demo.sh</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+        </div>
+        <pre class="code-body"><span class="cm"># 设置 API Key</span>
+<span class="kw">export</span> E2B_API_KEY=<span class="str">"your-api-key-here"</span>
+
+<span class="cm"># ============================================</span>
+<span class="cm"># 创建沙箱</span>
+<span class="cm"># ============================================</span>
+curl -s -X POST <span class="str">https://api.e2b.dev/sandboxes</span> \
+  -H <span class="str">"Authorization: Bearer $E2B_API_KEY"</span> \
+  -H <span class="str">"Content-Type: application/json"</span> \
+  -d <span class="str">'{"templateID": "base"}'</span> | jq <span class="str">'.sandboxID'</span>
+
+<span class="cm"># 在沙箱中执行命令（安装依赖）</span>
+curl -s -X POST <span class="str">https://api.e2b.dev/sandboxes/{sandboxID}/process</span> \
+  -H <span class="str">"Authorization: Bearer $E2B_API_KEY"</span> \
+  -d <span class="str">'{"cmd": "pip install numpy pandas"}'</span>
+
+<span class="cm"># ============================================</span>
+<span class="cm"># 保存快照</span>
+<span class="cm"># ============================================</span>
+curl -s -X POST <span class="str">https://api.e2b.dev/sandboxes/{sandboxID}/snapshots</span> \
+  -H <span class="str">"Authorization: Bearer $E2B_API_KEY"</span> \
+  -d <span class="str">'{"name": "my-snapshot"}'</span> | jq <span class="str">'.'</span>
+
+<span class="cm"># ============================================</span>
+<span class="cm"># 从快照创建新沙箱</span>
+<span class="cm"># ============================================</span>
+curl -s -X POST <span class="str">https://api.e2b.dev/sandboxes</span> \
+  -H <span class="str">"Authorization: Bearer $E2B_API_KEY"</span> \
+  -d <span class="str">'{"snapshotName": "my-snapshot"}'</span> | jq <span class="str">'.sandboxID'</span></pre>
+      </div>
+    </div>
+
+    <!-- TypeScript -->
+    <div class="tab-panel" id="tab-typescript">
+      <div class="code-block">
+        <div class="code-header">
+          <div class="flex items-center gap-3">
+            <div class="code-dots"><span></span><span></span><span></span></div>
+            <span class="text-xs text-[var(--fg-muted)]">snapshot-demo.ts</span>
+          </div>
+          <button class="copy-btn" onclick="copyCode(this)"><i class="fa-regular fa-copy"></i> 复制</button>
+        </div>
+        <pre class="code-body"><span class="kw">import</span> { Sandbox } <span class="kw">from</span> <span class="str">'@e2b/code-interpreter'</span>
+
+<span class="cm">// ============================================</span>
+<span class="cm">// 第一阶段：创建环境并保存快照</span>
+<span class="cm">// ============================================</span>
+
+<span class="fn">console.log</span>(<span class="str">'=== 创建沙箱并初始化环境 ==='</span>)
+<span class="kw">const</span> sbx = <span class="kw">await</span> Sandbox.create()
+
+<span class="cm">// 安装依赖</span>
+<span class="kw">await</span> sbx.process.startAndWait(<span class="str">'pip install numpy pandas'</span>)
+
+<span class="cm">// 写入文件</span>
+<span class="kw">await</span> sbx.files.write(<span class="str">'/home/user/data.txt'</span>, <span class="str">'Hello from snapshot!'</span>)
+
+<span class="cm">// 保存快照</span>
+<span class="kw">const</span> snapshot = <span class="kw">await</span> sbx.snapshot.create({ <span class="var">name</span>: <span class="str">'ts-snapshot-demo'</span> })
+<span class="fn">console.log</span>(<span class="str">`快照已保存: ${snapshot.snapshotId}`</span>)
+
+<span class="kw">await</span> sbx.close()
+
+<span class="cm">// ============================================</span>
+<span class="cm">// 第二阶段：从快照恢复</span>
+<span class="cm">// ============================================</span>
+
+<span class="fn">console.log</span>(<span class="str">'\n=== 从快照恢复 ==='</span>)
+<span class="kw">const</span> restored = <span class="kw">await</span> Sandbox.create({ <span class="var">snapshotName</span>: <span class="str">'ts-snapshot-demo'</span> })
+
+<span class="cm">// 验证文件</span>
+<span class="kw">const</span> content = <span class="kw">await</span> restored.files.read(<span class="str">'/home/user/data.txt'</span>)
+<span class="fn">console.log</span>(<span class="str">`文件内容: ${content}`</span>)
+
+<span class="kw">await</span> restored.close()
+<span class="fn">console.log</span>(<span class="str">'\n完成！'</span>)</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 最佳实践 -->
+  <section class="mb-20 reveal">
+    <h2 class="text-2xl font-bold mb-6">最佳实践</h2>
+    <div class="grid md:grid-cols-2 gap-5">
+      <div class="step-card">
+        <div class="flex items-center gap-3 mb-3">
+          <i class="fa-solid fa-bolt" style="color:var(--accent);font-size:18px"></i>
+          <h3 class="font-bold">快照分层策略</h3>
+        </div>
+        <p class="text-sm text-[var(--fg-muted)]">将基础依赖（如 numpy、pandas）保存为基础快照，项目级依赖在基础快照上叠加。恢复时只需指定最上层快照，减少构建时间。</p>
+      </div>
+      <div class="step-card">
+        <div class="flex items-center gap-3 mb-3">
+          <i class="fa-solid fa-tags" style="color:var(--accent);font-size:18px"></i>
+          <h3 class="font-bold">语义化命名</h3>
+        </div>
+        <p class="text-sm text-[var(--fg-muted)]">使用 <code>project-env-version</code> 格式命名快照，例如 <code>ml-pipeline-v3</code>，避免使用模糊名称导致混淆。</p>
+      </div>
+      <div class="step-card">
+        <div class="flex items-center gap-3 mb-3">
+          <i class="fa-solid fa-clock-rotate-left" style="color:var(--accent);font-size:18px"></i>
+          <h3 class="font-bold">及时清理旧快照</h3>
+        </div>
+        <p class="text-sm text-[var(--fg-muted)]">快照会占用存储配额。建议在 CI/CD 流程中自动删除过期的开发快照，仅保留生产所需版本。</p>
+      </div>
+      <div class="step-card">
+        <div class="flex items-center gap-3 mb-3">
+          <i class="fa-solid fa-shield-halved" style="color:var(--accent);font-size:18px"></i>
+          <h3 class="font-bold">快照不包含密钥</h3>
+        </div>
+        <p class="text-sm text-[var(--fg-muted)]">切勿将 API Key 等敏感信息写入快照。应通过环境变量在运行时注入，确保安全性。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 常见场景 -->
+  <section class="mb-20 reveal">
+    <h2 class="text-2xl font-bold mb-6">典型应用场景</h2>
+    <div class="grid md:grid-cols-3 gap-5">
+      <div class="step-card text-center">
+        <div class="w-14 h-14 rounded-xl mx-auto mb-4 flex items-center justify-center" style="background:var(--accent-dim)">
+          <i class="fa-solid fa-robot" style="color:var(--accent);font-size:24px"></i>
+        </div>
+        <h3 class="font-bold mb-2">AI 代码执行</h3>
+        <p class="text-sm text-[var(--fg-muted)]">为 AI Agent 预装运行环境，每次执行代码时从快照秒级启动，避免 30s+ 的冷启动安装时间。</p>
+      </div>
+      <div class="step-card text-center">
+        <div class="w-14 h-14 rounded-xl mx-auto mb-4 flex items-center justify-center" style="background:var(--orange-dim)">
+          <i class="fa-solid fa-vial" style="color:var(--orange);font-size:24px"></i>
+        </div>
+        <h3 class="font-bold mb-2">可复现实验</h3>
+        <p class="text-sm text-[var(--fg-muted)]">将实验环境保存为快照，确保团队成员可以在完全一致的环境中复现结果。</p>
+      </div>
+      <div class="step-card text-center">
+        <div class="w-14 h-14 rounded-xl mx-auto mb-4 flex items-center justify-center" style="background:rgba(121,192,255,0.12)">
+          <i class="fa-solid fa-graduation-cap" style="color:#79c0ff;font-size:24px"></i>
+        </div>
+        <h3 class="font-bold mb-2">教学环境</h3>
+        <p class="text-sm text-[var(--fg-muted)]">为每门课程预配置好 Jupyter + 依赖的快照，学生上课即可直接开始编码。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- API 速查 -->
+  <section class="mb-16 reveal">
+    <h2 class="text-2xl font-bold mb-6">API 速查表</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm border-collapse" style="min-width:600px">
+        <thead>
+          <tr style="border-bottom:2px solid var(--border)">
+            <th class="text-left py-3 px-4 font-semibold" style="color:var(--accent)">方法</th>
+            <th class="text-left py-3 px-4 font-semibold" style="color:var(--accent)">说明</th>
+            <th class="text-left py-3 px-4 font-semibold" style="color:var(--accent)">参数</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td class="py-3 px-4"><code>snapshot.create()</code></td>
+            <td class="py-3 px-4 text-[var(--fg-muted)]">保存当前沙箱为快照</td>
+            <td class="py-3 px-4"><code>name: str</code></td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td class="py-3 px-4"><code>snapshot.list()</code></td>
+            <td class="py-3 px-4 text-[var(--fg-muted)]">列出所有已保存快照</td>
+            <td class="py-3 px-4">—</td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td class="py-3 px-4"><code>snapshot.delete()</code></td>
+            <td class="py-3 px-4 text-[var(--fg-muted)]">删除指定快照</td>
+            <td class="py-3 px-4"><code>name: str</code></td>
+          </tr>
+          <tr>
+            <td class="py-3 px-4"><code>Sandbox(snapshot_name=...)</code></td>
+            <td class="py-3 px-4 text-[var(--fg-muted)]">从快照创建沙箱</td>
+            <td class="py-3 px-4"><code>snapshot_name</code> 或 <code>snapshot_id</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="text-center py-10 border-t" style="border-color:var(--border)">
+    <p class="text-sm text-[var(--fg-muted)]">
+      <i class="fa-solid fa-book-open mr-1" style="color:var(--accent)"></i>
+      参考 <a href="https://e2b.dev/docs" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">E2B 官方文档</a> 获取最新 API 信息
+    </p>
+  </footer>
+
+</main>
+
+<script>
+// 粒子生成
+(function createParticles() {
+  const container = document.getElementById('particles');
+  const count = 15;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = Math.random() * 3 + 1;
+    p.style.width = size + 'px';
+    p.style.height = size + 'px';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.bottom = '-10px';
+    p.style.animationDuration = (Math.random() * 15 + 10) + 's';
+    p.style.animationDelay = (Math.random() * 15) + 's';
+    p.style.opacity = '0';
+    container.appendChild(p);
+  }
+})();
+
+// 复制代码
+function copyCode(btn) {
+  const codeBlock = btn.closest('.code-block');
+  const codeBody = codeBlock.querySelector('.code-body');
+  const text = codeBody.textContent;
+
+  navigator.clipboard.writeText(text).then(() => {
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> 已复制';
+    btn.classList.add('copied');
+    showToast('代码已复制到剪贴板');
+    setTimeout(() => {
+      btn.innerHTML = '<i class="fa-regular fa-copy"></i> 复制';
+      btn.classList.remove('copied');
+    }, 2000);
+  }).catch(() => {
+    showToast('复制失败，请手动选择复制');
+  });
+}
+
+// Toast 提示
+function showToast(msg) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${msg}`;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 2600);
+}
+
+// 标签切换
+function switchTab(tabName) {
+  // 切换按钮状态
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  // 切换面板
+  document.querySelectorAll('.tab-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+  });
+}
+
+// 流程图交互：点击高亮
+document.querySelectorAll('.flow-node').forEach(node => {
+  node.addEventListener('click', () => {
+    document.querySelectorAll('.flow-node').forEach(n => n.classList.remove('active'));
+    node.classList.add('active');
+  });
+  node.style.cursor = 'pointer';
+});
+
+// 滚动渐入
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// 流程图自动循环高亮
+let flowStep = 0;
+const flowNodes = document.querySelectorAll('.flow-node');
+setInterval(() => {
+  flowNodes.forEach(n => n.classList.remove('active'));
+  flowNodes[flowStep % flowNodes.length].classList.add('active');
+  flowStep++;
+}, 2500);
+</script>
+
+</body>
+</html>
